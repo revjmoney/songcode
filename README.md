@@ -113,7 +113,8 @@ Each motor plays one note at a time: chords keep their top note (melody) or bott
 
 - **From / To:** the part of the song to play. Uploaded files start 8 s before the melody and run 60 s, with a notice and a **Use the whole song** button if that is only a slice. Book songs open at full length. **Repeat** loops the section.
 - **Speed %** and **Transpose** change tempo and key. **Fill gap** sets how long a melody rest must be before the fill plays.
-- **Machine:** pick a preset (REVTURN lathe, grbl mill / router, Marlin 3D printer, LinuxCNC) and edit it:
+- **Parts:** every track in the file is listed. Give each one a motor (melody, fill, bass, or off); several parts can share a motor.
+- **Machine:** pick a preset (REVTURN lathe, grbl mill / router, Marlin 3D printer, Creality Ender 3 Pro, LinuxCNC) and edit it:
   - **Axis**: which two axes sing (X, Y, Z, A, B or C).
   - **Steps/mm**: what your firmware already uses (`$100`-`$102` on grbl, `M92` on Marlin).
   - **Microsteps**: your driver setting. A stepper sings at its full-step rate, so this sets the pitch.

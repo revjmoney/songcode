@@ -39,7 +39,22 @@ export function pickFill(tracks, lead, bass) {
     .map(([k, ns]) => [k, monoOf(ns) * Math.min(ns.length, 400)]).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
+// a role is one track name, a list of names (several tracks on one motor), or null. Notes merged in time order.
+export function partNotes(tracks, names) {
+  const list = (Array.isArray(names) ? names : [names]).filter((k) => k != null && tracks[k]);
+  if (list.length === 1) return tracks[list[0]];
+  return list.flatMap((k) => tracks[k]).sort((a, b) => a.t - b.t);
+}
+
+// per-track motor jobs ({ track: 'lead' | 'fill' | 'bass' | 'c' | 'off' }) -> arrange() roles (lists of names)
+export function rolesOf(assign) {
+  const r = { lead: [], fill: [], bass: [], c: [] };
+  for (const [name, job] of Object.entries(assign ?? {})) if (r[job]) r[job].push(name);
+  return r;
+}
+
 // opts: { lead, fill, bass, from = 0, to, repeat = 1, gap = 0.6 } -> { high, low } note lines (seconds from `from`)
+// lead / fill / bass are each a track name or a list of track names.
 export function arrange(tracks, { lead, fill, bass, from = 0, to = 1e9, repeat = 1, gap = 0.6 } = {}) {
   const all = Object.values(tracks).flat();
   const loopLen = Math.min(to, all.length ? Math.max(...all.map((n) => n.t + n.dur)) : 0) - from;
@@ -47,9 +62,9 @@ export function arrange(tracks, { lead, fill, bass, from = 0, to = 1e9, repeat =
     const one = ns.filter((n) => n.t >= from && n.t < to).map((n) => ({ ...n, t: n.t - from, dur: Math.min(n.dur, to - n.t) }));
     return Array.from({ length: repeat }, (_, r) => one.map((n) => ({ ...n, t: n.t + r * loopLen }))).flat();
   };
-  const leadLine = monoLine(cut(tracks[lead] ?? []), 'high');
-  const fillLine = monoLine(cut(tracks[fill] ?? []), 'high');
-  const bassLine = monoLine(cut(tracks[bass] ?? []), 'low');
+  const leadLine = monoLine(cut(partNotes(tracks, lead)), 'high');
+  const fillLine = monoLine(cut(partNotes(tracks, fill)), 'high');
+  const bassLine = monoLine(cut(partNotes(tracks, bass)), 'low');
   const busy = (t0, t1) => leadLine.some((n) => n.t < t1 + gap / 2 && n.t + n.dur > t0 - gap / 2);
   const high = [...leadLine, ...fillLine.filter((n) => !busy(n.t, n.t + n.dur))].sort((a, b) => a.t - b.t);
   return { high, low: bassLine };
@@ -82,6 +97,13 @@ export const PRESETS = {
     a: { axis: 'X', steps: 80, micro: 16, max: 6000, accel: 500, box: 25 },
     b: { axis: 'Y', steps: 80, micro: 16, max: 6000, accel: 500, box: 25 },
     start: '', end: '',
+  },
+  'Creality Ender 3 Pro (Marlin, X + Y)': {
+    note: 'Stock Ender 3 Pro firmware numbers (M92 X80 Y80, M203 500 mm/s, M201 500). Start code lifts Z 10 mm, homes X and Y, then centers the head; the song stays within ±25 mm of the center. Bed clear before you run.',
+    flavor: 'marlin', units: 'mm', diameter: false, g7: false, numbers: false, junctionDeviation: 0.013, tag: 'SONGCODE Ender 3 Pro',
+    a: { axis: 'X', steps: 80, micro: 16, max: 30000, accel: 500, box: 25 },
+    b: { axis: 'Y', steps: 80, micro: 16, max: 30000, accel: 500, box: 25 },
+    start: 'G91\nG1 Z10 F600\nG90\nG28 X Y\nG1 X110 Y110 F3000', end: 'M400',
   },
   'LinuxCNC mill (X + Y)': {
     note: 'LinuxCNC: G4 P in seconds, M2 at the end.',

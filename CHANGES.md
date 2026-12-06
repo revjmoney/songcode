@@ -1,3 +1,21 @@
+# SONGCODE 0.5.0 (2026-12-06)
+
+## Every part gets a motor
+
+- The parts table lists every track with a **Motor** menu: melody motor, fill on the melody motor (plays in the melody's rests), bass motor, or off. On the REVTURN lathe with the third voice on, a part can also go to the chuck (C).
+- Several parts can share one motor. Their notes are merged in time order and the motor plays one note at a time (top note on the melody motor, bottom note on the bass motor).
+- Engine: `arrange()` takes a track name or a list of names for each role; new `partNotes()` and `rolesOf()` in `src/music/arrange.js`. One name gives the same output as before.
+
+## Creality Ender 3 Pro preset
+
+- New machine preset **Creality Ender 3 Pro (Marlin, X + Y)**: stock firmware numbers (M92 X80 Y80, 16 microsteps, M203 500 mm/s, M201 500 mm/s²), ±25 mm around the bed center.
+- Start code lifts Z 10 mm first, then homes X and Y (`G28 X Y`) and moves to X110 Y110. Ends with `M400`.
+- Tested on a real Ender 3 Pro with In the Hall of the Mountain King (public domain).
+
+## Tests
+
+- `test/motors.test.js`: role grouping, multi-track merge, one-name compatibility, and the Ender preset's lift, home, travel and Marlin dialect. 58 tests pass.
+
 # SONGCODE 0.4.0 — `cos/next-steps` (local only, 2026-11-14)
 
 Jason asked for the last two issue drafts (004 and 005), still on this local branch. PR #1 is already up; this commit is local only — do not push.

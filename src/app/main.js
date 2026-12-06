@@ -9,7 +9,7 @@ import { loadSong, applyDrumMap, markTrackAsDrums, markTrackAsPitched } from '..
 import { bookTracks, bookLength, bookDroneLine } from '../music/book.js';
 import { BOOK } from '../../songs/book.js';
 import { noteName } from '../music/voices.js';
-import { autoPick, monoOf, PRESETS, songcode, isRotaryLetter, downloadText } from '../music/arrange.js';
+import { autoPick, monoOf, PRESETS, songcode, isRotaryLetter, downloadText, rolesOf, partNotes } from '../music/arrange.js';
 import { drawPath2D, drawPath3D } from '../music/path.js';
 import { scheduleVoice, isPartialWindow, listenPlan, schedulePlan } from '../music/listen.js';
 import { startRain } from './rain.js';
@@ -17,7 +17,9 @@ import { startRain } from './rain.js';
 const $ = (id) => document.getElementById(id);
 const AXES = ['X', 'Y', 'Z', 'A', 'B', 'C'];
 const STORE = 'songcode.machine.v1';
-let song = null, roles = { lead: null, fill: null, bass: null }, result = null, player = null;
+// assign: every pitched track -> its motor job: 'lead' (melody motor), 'fill' (melody motor, in the melody's rests),
+// 'bass' (bass motor), 'c' (REVTURN chuck, third voice on) or 'off'. Several tracks may share one motor.
+let song = null, assign = {}, result = null, player = null;
 
 // ---------- machine form ----------
 const presetSel = $('preset');
@@ -87,7 +89,7 @@ presetSel.addEventListener('change', () => { if (PRESETS[presetSel.value]) setPr
 $('machine').addEventListener('input', (e) => {
   const extra = e.target && ['trio', 'drums', 'cpart', 'rotary', 'rotary-conv', 'rotary-radius', 'path-2d', 'path-3d', 'junction', 'drum-map'].includes(e.target.id);
   if (e.target !== presetSel && !extra) { if (presetSel.value !== 'Custom') presetSel.value = 'Custom'; $('presetnote').textContent = ''; }
-  unitLabel(); showExtras(); update();
+  unitLabel(); showExtras(); if (song) drawTracks(); update();
 });
 
 function isRevturn() { return presetSel.value === 'REVTURN lathe'; }
@@ -120,12 +122,13 @@ function setSongInfo() {
 
 function afterOpen({ full = false } = {}) {
   const picks = autoPick(song.tracks);
-  roles = { lead: picks.lead, fill: picks.fill, bass: picks.bass };
+  assign = Object.fromEntries(Object.keys(song.tracks).map((k) => [k, 'off']));
+  for (const job of ['lead', 'fill', 'bass']) if (picks[job]) assign[picks[job]] = job;
   setSongInfo();
   if (full) {
     $('from').value = 0; $('to').value = Math.ceil(song.length) + 1;
   } else {
-    const first = song.tracks[roles.lead]?.[0]?.t ?? 0;
+    const first = partNotes(song.tracks, rolesOf(assign).lead)[0]?.t ?? 0;
     $('from').value = Math.max(0, Math.floor(first - 8)); $('to').value = Math.min(Math.ceil(song.length), Number($('from').value) + 60);
   }
   $('repeat').value = 1; $('transpose').value = 0;
@@ -187,31 +190,38 @@ function syncDrumMapUi() {
   row.hidden = !song;
   if (song?.drumMap && $('drum-map')) $('drum-map').value = song.drumMap;
 }
+function jobOptions() {
+  const p = getProfile();
+  const jobs = [['off', 'off'], ['lead', `Melody motor (${p.a.axis})`], ['fill', `Fill on melody motor (${p.a.axis})`], ['bass', `Bass motor (${p.b.axis})`]];
+  if (isRevturn() && $('trio').checked) jobs.push(['c', 'Chuck motor (C)']);
+  return jobs;
+}
 function drawTracks() {
+  const jobs = jobOptions();
   const rows = allParts().map(({ name, ns, drum }) => {
     const keys = ns.map((n) => n.key), lo = Math.min(...keys), hi = Math.max(...keys);
-    const b = (r, label, cls) => `<button type="button" class="${cls}${roles[r] === name ? ' on' : ''}" data-r="${r}" data-t="${esc(name)}">${label}</button>`;
     const drumBtn = `<button type="button" class="drums${drum ? ' on' : ''}" data-r="drums" data-t="${esc(name)}">DRUMS</button>`;
-    const rolesCell = drum ? drumBtn : `${b('lead', 'MELODY', 'mel')} ${b('fill', 'FILL', 'fill')} ${b('bass', 'BASS', 'bass')} ${drumBtn}`;
+    const job = jobs.some(([v]) => v === assign[name]) ? assign[name] : 'off';
+    const sel = `<select class="motor job-${job}" data-t="${esc(name)}" aria-label="Motor for ${esc(name)}">${jobs.map(([v, l]) => `<option value="${v}"${v === job ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    const rolesCell = drum ? drumBtn : `${sel} ${drumBtn}`;
     return `<tr><td class="name">${esc(name)}</td><td>${ns.length}</td><td>${noteName(lo)} to ${noteName(hi)}</td><td>${drum ? 'drums' : `${Math.round(monoOf(ns) * 100)}%`}</td>
       <td class="roles">${rolesCell}</td></tr>`;
   });
-  $('tracktable').innerHTML = `<thead><tr><th>Part</th><th>Notes</th><th>Range</th><th>Single notes</th><th>Use as</th></tr></thead><tbody>${rows.join('')}</tbody>`;
+  $('tracktable').innerHTML = `<thead><tr><th>Part</th><th>Notes</th><th>Range</th><th>Single notes</th><th>Motor</th></tr></thead><tbody>${rows.join('')}</tbody>`;
   syncDrumMapUi();
 }
 $('tracktable').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-r]'); if (!b) return;
-  const r = b.dataset.r, t = b.dataset.t;
-  if (r === 'drums') {
-    if (song.drumTracks?.[t]) markTrackAsPitched(song, t);
-    else markTrackAsDrums(song, t);
-    for (const k of Object.keys(roles)) if (roles[k] === t) roles[k] = null;
-    showExtras(); drawTracks(); update();
-    return;
-  }
-  roles[r] = roles[r] === t ? null : t;
-  for (const k of Object.keys(roles)) if (k !== r && roles[k] === t) roles[k] = null;  // one job per part
-  drawTracks(); update();
+  const t = b.dataset.t;
+  if (song.drumTracks?.[t]) { markTrackAsPitched(song, t); assign[t] = 'off'; }
+  else { markTrackAsDrums(song, t); delete assign[t]; }
+  showExtras(); drawTracks(); update();
+});
+$('tracktable').addEventListener('change', (e) => {
+  const sel = e.target.closest('select.motor'); if (!sel) return;
+  assign[sel.dataset.t] = sel.value;
+  sel.className = `motor job-${sel.value}`;
+  update();
 });
 if ($('drum-map')) $('drum-map').addEventListener('change', () => {
   if (!song) return;
@@ -223,7 +233,7 @@ if ($('drum-map')) $('drum-map').addEventListener('change', () => {
 let timer = 0;
 function update() { clearTimeout(timer); timer = setTimeout(rebuild, 120); saveProfile(); }
 $('section').addEventListener('input', update);
-$('trio').addEventListener('change', () => { showExtras(); update(); });
+$('trio').addEventListener('change', () => { showExtras(); if (song) drawTracks(); update(); });
 $('cpart').addEventListener('change', update);
 $('drums').addEventListener('change', update);
 
@@ -238,6 +248,8 @@ function windowNotice(from, to, length) {
 
 function cLineOf(from, to) {
   if (!$('trio').checked || !isRevturn()) return null;
+  const cTracks = rolesOf(assign).c.filter((k) => song.tracks[k]);
+  if (cTracks.length) return partNotes(song.tracks, cTracks);
   const v = $('cpart').value;
   if (v === '__drone__' && song.drone) {
     const line = bookDroneLine(song.book ?? { drone: song.drone }, Math.max(to, song.length));
@@ -253,7 +265,8 @@ function rebuild() {
   const n = (id, d) => { const v = Number($(id).value); return Number.isFinite(v) ? v : d; };
   const from = n('from', 0), to = Math.max(n('to', 60), from + 1);
   windowNotice(from, to, song.length);
-  const picks = { ...roles, from, to, repeat: Math.max(1, Math.round(n('repeat', 1))), gap: n('gap', 0.6) };
+  const r = rolesOf(assign);
+  const picks = { lead: r.lead, fill: r.fill, bass: r.bass, from, to, repeat: Math.max(1, Math.round(n('repeat', 1))), gap: n('gap', 0.6) };
   const title = `${song.title || 'song'}${song.artist ? ', ' + song.artist : ''}`;
   const p = getProfile();
   const bad = ['a', 'b'].flatMap((v) => ['steps', 'micro', 'max', 'accel', 'box'].filter((k) => !(p[v][k] > 0)).map((k) => `${v === 'a' ? 'melody' : 'bass'} ${k}`));
@@ -275,7 +288,7 @@ function rebuild() {
     [`±${result.travel.maxX.toFixed(dec)} ${u}`, `${p.a.axis} travel`], [`±${result.travel.maxZ.toFixed(dec)} ${u}`, `${p.b.axis} travel`],
   ].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   const w = [...result.warnings];
-  if (!roles.lead && !roles.bass) w.unshift('Pick a MELODY or BASS part.');
+  if (!r.lead.length && !r.fill.length && !r.bass.length) w.unshift('Give at least one part a motor (melody, fill or bass).');
   if (result.folded.a) w.push(`${result.folded.a} melody notes were moved by an octave to fit the ${p.a.axis} motor.`);
   if (result.folded.b) w.push(`${result.folded.b} bass notes were moved by an octave to fit the ${p.b.axis} motor.`);
   if (result.shift.a) w.push(`Melody shifted ${result.shift.a > 0 ? 'up' : 'down'} ${Math.abs(result.shift.a / 12)} octave(s) to suit the ${p.a.axis} motor.`);

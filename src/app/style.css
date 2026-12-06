@@ -42,6 +42,11 @@ th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--line
 #tracktable .roles button.on.mel { background: var(--green); border-color: var(--green); color: #06110a; }
 #tracktable .roles button.on.fill { background: var(--blue); border-color: var(--blue); color: #021018; }
 #tracktable .roles button.on.bass { background: var(--amber); border-color: var(--amber); color: #1a1000; }
+#tracktable .roles select.motor { padding: 4px 6px; font-size: 12px; min-width: 190px; }
+#tracktable .roles select.motor.job-lead { border-color: var(--green); color: var(--green); }
+#tracktable .roles select.motor.job-fill { border-color: var(--blue); color: var(--blue); }
+#tracktable .roles select.motor.job-bass { border-color: var(--amber); color: var(--amber); }
+#tracktable .roles select.motor.job-c { border-color: #6cc4ff; color: #6cc4ff; }
 .axes { margin-top: 10px; }
 .axes th { color: var(--dim); font-weight: normal; font-size: 13px; }
 .axes input, .axes select { min-width: 70px; }
